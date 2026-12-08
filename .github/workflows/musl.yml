@@ -89,8 +89,12 @@ jobs:
             ln -sf "$(command -v gcc)" "$TBIN/${{ matrix.triple }}-gcc"
             ln -sf "$(command -v g++)" "$TBIN/${{ matrix.triple }}-g++"
           else
-            printf '#!/bin/sh\nexec clang --target=%s -fuse-ld=lld "$@"\n' "${{ matrix.triple }}" > "$TBIN/${{ matrix.triple }}-gcc"
-            printf '#!/bin/sh\nexec clang++ --target=%s -fuse-ld=lld "$@"\n' "${{ matrix.triple }}" > "$TBIN/${{ matrix.triple }}-g++"
+            GNU="${{ matrix.cross_gcc }}"; GNU="${GNU%-gcc}"
+            GCCLIB=$(dirname "$(find "/usr/lib/gcc/$GNU" -name libgcc.a 2>/dev/null | head -n 1)")
+            EXTRA=""
+            if [ -n "$GCCLIB" ] && [ -d "$GCCLIB" ]; then EXTRA="-B$GCCLIB -L$GCCLIB"; fi
+            printf '#!/bin/sh\nexec clang --target=%s -fuse-ld=lld %s "$@"\n' "${{ matrix.triple }}" "$EXTRA" > "$TBIN/${{ matrix.triple }}-gcc"
+            printf '#!/bin/sh\nexec clang++ --target=%s -fuse-ld=lld %s "$@"\n' "${{ matrix.triple }}" "$EXTRA" > "$TBIN/${{ matrix.triple }}-g++"
             chmod +x "$TBIN/${{ matrix.triple }}-gcc" "$TBIN/${{ matrix.triple }}-g++"
             for t in ar nm ranlib strip objcopy objdump; do
               for cand in "llvm-$t" "llvm-$t-18" "$t"; do
@@ -133,13 +137,16 @@ jobs:
             'void *f(void *p) { (void)p; atomic_fetch_add(&x, 1); return 0; }' \
             'int main(void) { pthread_t t[4]; for (int i = 0; i < 4; i++) pthread_create(&t[i], 0, f, 0); for (int i = 0; i < 4; i++) pthread_join(t[i], 0); printf("x=%d ok\n", atomic_load(&x)); return atomic_load(&x) != 4; }' \
             > /tmp/atomics.c
+          if [ -n "${{ matrix.cross_gcc }}" ]; then
+            SMOKE_CC="${{ matrix.cross_gcc }}"
+          else
+            SMOKE_CC="$HOME/musl-build/shims/${{ matrix.triple }}-gcc"
+          fi
+          "$SMOKE_CC" --sysroot="$SYSROOT" -static -pthread /tmp/atomics.c -o /tmp/atomics-musl
+          file /tmp/atomics-musl | grep -q 'statically linked'
           if [ -n "${{ matrix.qemu }}" ]; then
-            ${{ matrix.cross_gcc }} --sysroot="$SYSROOT" -static -pthread /tmp/atomics.c -o /tmp/atomics-musl
-            file /tmp/atomics-musl | grep -q 'statically linked'
             out=$(${{ matrix.qemu }} /tmp/atomics-musl)
           else
-            clang --target=${{ matrix.triple }} --sysroot="$SYSROOT" -static -pthread /tmp/atomics.c -o /tmp/atomics-musl
-            file /tmp/atomics-musl | grep -q 'statically linked'
             out=$(/tmp/atomics-musl)
           fi
           echo "$out"
