@@ -90,9 +90,9 @@ jobs:
             ln -sf "$(command -v g++)" "$TBIN/${{ matrix.triple }}-g++"
           else
             GNU="${{ matrix.cross_gcc }}"; GNU="${GNU%-gcc}"
-            GCCLIB=$(dirname "$(find "/usr/lib/gcc/$GNU" -name libgcc.a 2>/dev/null | head -n 1)")
+            GCCLIB=$(dirname "$(find "/usr/lib/gcc/$GNU" "/usr/lib/gcc-cross/$GNU" -name libgcc.a 2>/dev/null | head -n 1)")
             EXTRA=""
-            if [ -n "$GCCLIB" ] && [ -d "$GCCLIB" ]; then EXTRA="-B$GCCLIB -L$GCCLIB"; fi
+            if [ "$GCCLIB" != "." ] && [ -d "$GCCLIB" ]; then EXTRA="-B$GCCLIB -L$GCCLIB"; fi
             printf '#!/bin/sh\nexec clang --target=%s -fuse-ld=lld %s "$@"\n' "${{ matrix.triple }}" "$EXTRA" > "$TBIN/${{ matrix.triple }}-gcc"
             printf '#!/bin/sh\nexec clang++ --target=%s -fuse-ld=lld %s "$@"\n' "${{ matrix.triple }}" "$EXTRA" > "$TBIN/${{ matrix.triple }}-g++"
             chmod +x "$TBIN/${{ matrix.triple }}-gcc" "$TBIN/${{ matrix.triple }}-g++"
